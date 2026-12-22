@@ -5,6 +5,8 @@ function est = adaptive_rls_update(est, xm_k, u_k, xm_next, cfg)
 % Hewer's discrete Riccati policy iteration.
 
     lam = cfg.lam_rls;
+    enable_hewer   = ~isfield(est, 'enable_hewer')   || est.enable_hewer;
+    enable_trigger = ~isfield(est, 'enable_trigger') || est.enable_trigger;
 
     % 1. One-step prediction residual with exponential moving average smoothing
     x_pred = est.A_hat * xm_k + est.B_hat * u_k + est.d_hat;
@@ -13,7 +15,9 @@ function est = adaptive_rls_update(est, xm_k, u_k, xm_next, cfg)
     est.last_residual = est.r_filt;
 
     % 2. Event-triggered reactivation when filtered residual exceeds threshold
-    if est.Flag == 1 && est.r_filt > cfg.delta_trig
+    if ~enable_trigger
+        est.Flag = 0;
+    elseif est.Flag == 1 && est.r_filt > cfg.delta_trig
         est.Flag       = 0;
         est.settle_cnt = 0;
         est.P_rls_e    = cfg.P_rls_e0;
@@ -80,19 +84,23 @@ function est = adaptive_rls_update(est, xm_k, u_k, xm_next, cfg)
         est.ue_hat = est.Ra_hat * i_e_hat;
 
         % Terminal weighting matrix update via Hewer's discrete Riccati iteration
-        [est.P_hat, ~] = solve_dare_kleinman( ...
-            est.A_hat, est.B_hat, cfg.Q, cfg.R, est.P_hat, cfg.n_pi);
+        if enable_hewer
+            [est.P_hat, ~] = solve_dare_kleinman( ...
+                est.A_hat, est.B_hat, cfg.Q, cfg.R, est.P_hat, cfg.n_pi);
+        end
 
         % Hysteresis lock-in criterion to return to steady-state (Flag = 1)
-        curr_vec = [est.Ra_hat; est.J_hat; est.TL_hat];
-        rel_diff = norm((curr_vec - prev_vec) ./ max(abs(prev_vec), 1e-3), 2);
-        if rel_diff < cfg.eps_param && est.r_filt < cfg.delta_lock
-            est.settle_cnt = est.settle_cnt + 1;
-            if est.settle_cnt >= cfg.settle_steps
-                est.Flag = 1;
+        if enable_trigger
+            curr_vec = [est.Ra_hat; est.J_hat; est.TL_hat];
+            rel_diff = norm((curr_vec - prev_vec) ./ max(abs(prev_vec), 1e-3), 2);
+            if rel_diff < cfg.eps_param && est.r_filt < cfg.delta_lock
+                est.settle_cnt = est.settle_cnt + 1;
+                if est.settle_cnt >= cfg.settle_steps
+                    est.Flag = 1;
+                end
+            else
+                est.settle_cnt = 0;
             end
-        else
-            est.settle_cnt = 0;
         end
     end
 end
