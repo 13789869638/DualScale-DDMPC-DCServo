@@ -64,16 +64,20 @@ function cfg = motor_params()
     cfg.TL_drift_s1  = 0.70;            % External load torque jump (0.40 -> 0.70 N*m)
     cfg.x0_tilde     = [0.0; 0.0; 0.0]; % Initial physical state at rest
 
-    %% 9. Scenario 2: Compound Stress Test (10-Trial Monte Carlo)
+    %% 9. Scenario 2: Compound Stress Test (50-Trial Monte Carlo)
     cfg.N_sim_s2     = 160;         % 1.60 s total simulation
-    cfg.n_mc_trials  = 10;          % Independent Monte Carlo trials
+    cfg.n_mc_trials  = 50;          % Independent Monte Carlo trials
     cfg.noise_std    = [0.001; 0.015; 0.020]; % [rad; rad/s; A] sensor Gaussian std
     cfg.timing_reps  = 5;           % Repeated closed-loop runs for timing statistics
+
+    %% 9b. Offset-Free DOB-MPC Baseline Gain (Pannocchia & Rawlings, 2003)
+    cfg.dob_gain     = 0.25;        % Discrete disturbance observer gain L_d = 0.25*I_3
 
     %% 10. Precompute Nominal Discrete Model and 8 Extreme LPV Vertices
     [cfg.A0, cfg.B0, cfg.E0] = disc_servo_model(cfg.J_m, cfg.B_m, cfg.K_t, cfg.K_b, cfg.R_a, cfg.L_a, cfg.T_s);
     cfg.d0 = cfg.E0 * cfg.T_L0;
     [cfg.x_e0, cfg.u_e0] = compute_equilibrium(cfg.theta_ref, cfg.R_a, cfg.K_t, cfg.T_L0);
+    cfg.M_target = [eye(3) - cfg.A0, -cfg.B0; 1.0, 0.0, 0.0, 0.0];
 
     % Build 8 extreme LPV vertex models covering Theta_phys
     vertices = cell(8, 1);
